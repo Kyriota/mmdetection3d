@@ -7,6 +7,11 @@ from mmengine.logging import print_log
 
 from mmdet3d.apis import MonoDet3DInferencer
 
+import numpy as np
+from mmdet3d.visualization import Det3DLocalVisualizer
+from mmdet3d.structures import CameraInstance3DBoxes
+from mmdet3d.structures import Box3DMode
+
 
 def parse_args():
     parser = ArgumentParser()
@@ -84,7 +89,43 @@ def main():
     init_args, call_args = parse_args()
 
     inferencer = MonoDet3DInferencer(**init_args)
-    inferencer(**call_args)
+    inferencer.show_progress = False
+    result = inferencer(**call_args)
+
+    if call_args['out_dir'] != '':
+        preds = result['predictions'][0]
+        bboxes_3d = np.array(preds['bboxes_3d'])
+        scores_3d = np.array(preds['scores_3d'])
+
+        # 按 score 过滤
+        score_thr = call_args.get('pred_score_thr', 0.3)
+        keep = scores_3d > score_thr
+        bboxes_3d = bboxes_3d[keep]
+
+        if len(bboxes_3d) > 0:
+            bev_boxes = CameraInstance3DBoxes(
+                bboxes_3d,
+                box_dim=9
+            )
+            bev_boxes = bev_boxes.convert_to(Box3DMode.DEPTH)
+            visualizer = Det3DLocalVisualizer()
+
+            # 创建 BEV 背景
+            visualizer.set_bev_image()
+
+            # 画 BEV 框
+            visualizer.draw_bev_bboxes(
+                bev_boxes,
+                edge_colors='red'
+            )
+
+            # 保存路径
+            bev_out_dir = os.path.join(call_args['out_dir'], 'vis_bev')
+            os.makedirs(bev_out_dir, exist_ok=True)
+
+            visualizer.fig_save.savefig(
+                os.path.join(bev_out_dir, 'bev_result.png')
+            )
 
     if call_args['out_dir'] != '' and not (call_args['no_save_vis']
                                            and call_args['no_save_pred']):

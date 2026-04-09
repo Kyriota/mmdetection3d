@@ -122,6 +122,10 @@ class MonoDet3DInferencer(Base3DInferencer):
                         data_info['images'][cam_type]['lidar2img'],
                         dtype=np.float32)
                 else:
+                    if cam2img.shape == (3, 3):
+                        cam2img_4x4 = np.eye(4, dtype=np.float32)
+                        cam2img_4x4[:3, :3] = cam2img
+                        cam2img = cam2img_4x4
                     lidar2img = cam2img @ lidar2cam
                 input['cam2img'] = cam2img
                 input['lidar2cam'] = lidar2cam
